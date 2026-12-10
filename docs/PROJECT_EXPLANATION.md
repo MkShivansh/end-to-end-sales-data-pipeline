@@ -176,4 +176,29 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 7. **How can you explain it in an interview?**
    > "Rather than blindly dropping rows with missing `CustomerID` or negative quantities, I profiled the raw data first. I kept guest sales under a `'GUEST'` sentinel, separated `1,336` zero-price warehouse write-offs from real `C`-prefixed cancellations, preserved 4-decimal pricing for `0.001` items, routed `7,781` anomalous/duplicate rows to `data/rejected/` with explicit reason codes, and generated deterministic SHA-256 line IDs so reruns stay idempotent."
 
+---
+
+## Phase 4: Data Validation
+
+### 4.1 Quality-Gate Checks (`src/validation/validate.py`)
+
+1. **WHAT was implemented?**
+   - Nine automated validation checks (`check_required_columns`, `check_expected_data_types`, `check_null_constraints`, `check_duplicate_transaction_lines`, `check_valid_quantities`, `check_valid_prices`, `check_valid_transaction_dates`, `check_revenue_calculation`, and `check_referential_integrity`) plus `validate_sales_data()` which writes `logs/validation_report.json`.
+2. **WHY was it necessary?**
+   - Cleaning logic can silently regress or encounter unexpected source data in future batches. A dedicated quality gate acts like a circuit breaker: if any invariant breaks (for example, duplicate `transaction_line_id`s or `line_revenue != quantity * unit_price`), the pipeline stops *before* loading bad data into MySQL.
+3. **HOW does it work?**
+   - Each check inspects the transformed DataFrame independently and returns a `ValidationCheckResult(check_name, passed, failed_rows, details)`.
+   - `check_referential_integrity()` also verifies that every `stock_code` maps to exactly one canonical `product_description` (preventing duplicate rows in `dim_product`) and checks `accepted + rejected == expected_input_rows`.
+   - With `strict=True`, `validate_sales_data()` raises `DataValidationError` if any check fails.
+   - All `9/9` checks passed across all `534,128` processed rows.
+4. **HOW does it interact with other components?**
+   - Sits directly between `transform_sales_data()` (Phase 3) and `load_to_mysql()` (Phase 5), orchestrated by `pipeline.py`.
+5. **What happens when something goes wrong?**
+   - Failed checks are logged in detail, saved to `logs/validation_report.json`, and halt database loading cleanly via `DataValidationError`.
+6. **What Data Engineering concept does it demonstrate?**
+   - **Data quality gates / Write-Audit-Publish pattern** — validating invariants and reconciliation totals before publishing records into the analytical warehouse.
+7. **How can you explain it in an interview?**
+   > "I built a 9-point quality gate between transformation and database loading that checks schema, nullability, unique line IDs, quantity/price rules, revenue math, 1-to-1 product description mapping, and raw-to-output row reconciliation—halting the pipeline before any invalid batch touches MySQL."
+
+
 
