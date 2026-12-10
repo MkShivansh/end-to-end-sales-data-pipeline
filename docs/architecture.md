@@ -69,3 +69,4 @@ The analytical layer in MySQL 8.0 will follow a **Star Schema** centered on tran
 
 - **Phase 1:** Initialized baseline ETL architecture, repository configuration, security boundaries (`.gitignore`, `.env.example`), and documentation structure.
 - **Phase 2:** Added `src/config.py` and `src/ingestion/extract.py` to ingest `data/raw/Online Retail.xlsx` (`541,909` rows, `8` columns) non-destructively with schema verification and `logs/extraction_stats.json` auditing; finalized grain & anomaly rules from raw profiling.
+- **Phase 3:** Added `src/transformation/transform.py` separating `534,128` accepted rows (`524,877` sales, `9,251` cancellations) from `7,781` rejected rows (`5,268` exact duplicates, `1,336` non-cancellation write-offs, `1,174` invalid prices, `3` accounting adjustments) with deterministic SHA-256 `transaction_line_id` keys and `logs/transformation_stats.json`.

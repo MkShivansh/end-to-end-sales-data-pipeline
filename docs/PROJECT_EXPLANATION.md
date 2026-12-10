@@ -144,3 +144,36 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 6. **How can you explain it in an interview?**
    > "My ingestion module reads the raw Excel/CSV dataset with explicit string types on identifiers so codes aren't corrupted, validates required columns upfront to fail fast, and records row, null, duplicate, and date-range metrics into `extraction_stats.json` for auditability."
 
+---
+
+## Phase 3: Data Cleaning and Transformation
+
+### 3.1 Cleaning Rules and Business Justifications (`src/transformation/transform.py`)
+
+1. **WHAT was implemented?**
+   - Modular cleaning functions that separate exact duplicates, standardize types and text, classify transactions (`SALE` vs `CANCELLATION`), separate anomalous records with explicit `rejection_reason` codes, unify product descriptions per `StockCode`, compute revenue and calendar features, and generate deterministic SHA-256 `transaction_line_id` keys.
+2. **WHY was each rule necessary?**
+   - **Exact Duplicates (`5,268` rows rejected as `EXACT_DUPLICATE_ROW`):** Detected across all 8 raw columns *before* description normalization so genuine same-invoice lines with different quantities or descriptions are never lost.
+   - **Uppercase `StockCode` & `InvoiceNo` Normalization:** Profiling revealed `112` case-only `StockCode` collisions (such as `15056bl` and `15056BL` for the same product). Normalizing to uppercase prevents split product rows and avoids `Duplicate entry` failures in MySQL's default case-insensitive collation.
+   - **Guest Customer Handling (`132,564` rows mapped to `GUEST`):** Dropping rows without `CustomerID` would erase ~25% of legitimate revenue. Instead, we retain them with `customer_id = "GUEST"` and `is_registered_customer = False`.
+   - **Separating Write-offs from Returns:** `1,336` rows with `Quantity <= 0` and no `C` invoice prefix all had `UnitPrice = 0` and warehouse notes (`damages`, `faulty`, `?`), so they are rejected as `NON_CANCELLATION_NON_POSITIVE_QUANTITY` rather than counted as customer returns. Only `C`-prefixed invoices (`9,251` surviving rows) are classified as `CANCELLATION`.
+   - **4-Decimal Price & Revenue Precision:** Four valid rows (`PADS` and `BANK CHARGES`) have `UnitPrice = 0.001`. Rounding to 4 decimals preserves exact line math instead of truncating `0.001` to `0.00`.
+   - **Service/Fee Flagging (`item_category`):** Non-merchandise codes (`POST`, `DOT`, `M`, `D`, `C2`, `S`, `BANK CHARGES`, `AMAZONFEE`, `CRUK`, `PADS`, `B`) are flagged as `SERVICE_OR_FEE` (`2,892` rows) instead of `MERCHANDISE` (`531,236` rows) so analysts can inspect both total billed revenue and merchandise-only revenue.
+3. **HOW does it work?**
+   - `transform_sales_data()` runs in sequence:
+     1. `identify_and_separate_duplicates()`
+     2. `standardize_types_and_formats()`
+     3. `classify_and_filter_records()`
+     4. `standardize_product_descriptions()` (picks most frequent cleaned description per `StockCode`, breaking ties alphabetically)
+     5. `derive_metrics_and_keys()` (calculates `line_revenue = Quantity * UnitPrice`, calendar columns, and SHA-256 `transaction_line_id`)
+   - Running on the full `541,909` raw rows produced `534,128` accepted rows (`524,877` sales + `9,251` cancellations) and `7,781` rejected rows (`534,128 + 7,781 = 541,909`), with gross sales revenue `10,631,048.74`, cancellation impact `-893,979.73`, and net revenue `9,737,069.01`.
+4. **HOW does it interact with other components?**
+   - Consumes the raw DataFrame from `extract.py`, writes `data/processed/cleaned_sales.csv`, `data/rejected/rejected_sales.csv`, and `logs/transformation_stats.json`, and hands the accepted DataFrame to `validate.py` (Phase 4).
+5. **What happens when something goes wrong?**
+   - Invalid rows are never silently deleted—every excluded row lands in `data/rejected/rejected_sales.csv` with its `rejection_reason`.
+6. **What Data Engineering concept does it demonstrate?**
+   - **Deterministic surrogate/natural line hashing, dead-letter/quarantine routing (`data/rejected/`), and non-destructive schema standardization.**
+7. **How can you explain it in an interview?**
+   > "Rather than blindly dropping rows with missing `CustomerID` or negative quantities, I profiled the raw data first. I kept guest sales under a `'GUEST'` sentinel, separated `1,336` zero-price warehouse write-offs from real `C`-prefixed cancellations, preserved 4-decimal pricing for `0.001` items, routed `7,781` anomalous/duplicate rows to `data/rejected/` with explicit reason codes, and generated deterministic SHA-256 line IDs so reruns stay idempotent."
+
+
