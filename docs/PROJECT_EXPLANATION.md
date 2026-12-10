@@ -231,6 +231,13 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 4. **How can you explain it in an interview?**
    > "My loader upserts dimensions first, resolves surrogate keys in memory, and batch-inserts facts in 5,000-row chunks inside a single transaction with `ON DUPLICATE KEY UPDATE` idempotency. If a load fails, all partial writes roll back while `pipeline_audit` still records the `FAILED` status and error details."
 
+### 5.3 Live MySQL Verification & Idempotency Results
+
+- **Run 1 (`run_id=a0da0d1f-4936-46dc-bd16-d0d5d208b11e`):** Loaded `534,128` new rows into `fact_sales`, `3,827` rows in `dim_product`, `4,372` in `dim_customer`, `305` in `dim_date`, and `38` in `dim_country`.
+- **Run 2 (`run_id=58a8d281-d5da-46e3-ad9e-51f5eb5e9409`):** Re-executed `python -m src.pipeline` on the exact same dataset—`0` new rows inserted, `fact_sales` remained at `534,128` rows with `0` duplicates and `0` orphaned foreign keys.
+- **Financial Reconciliation (`sql/validation_queries.sql`):** `gross_sales_revenue = 10,631,048.74`, `cancellation_impact = -893,979.73`, `net_revenue = 9,737,069.01`—matching the Python transformation summary to the cent.
+
+
 
 
 

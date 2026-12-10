@@ -93,7 +93,7 @@ Copy-Item .env.example .env
 - [x] Phase 2: Dataset Exploration and Ingestion
 - [x] Phase 3: Data Cleaning and Transformation
 - [x] Phase 4: Data Validation
-- [ ] Phase 5: MySQL Database Integration
+- [x] Phase 5: MySQL Database Integration
 - [ ] Phase 6: SQL Analytics
 - [ ] Phase 7: Power BI Dashboard
 - [ ] Phase 8: Final Testing and Documentation
