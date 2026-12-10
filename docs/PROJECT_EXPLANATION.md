@@ -200,5 +200,37 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 7. **How can you explain it in an interview?**
    > "I built a 9-point quality gate between transformation and database loading that checks schema, nullability, unique line IDs, quantity/price rules, revenue math, 1-to-1 product description mapping, and raw-to-output row reconciliation—halting the pipeline before any invalid batch touches MySQL."
 
+---
+
+## Phase 5: MySQL Database Integration
+
+### 5.1 Star Schema Design (`sql/schema.sql`)
+
+1. **WHAT was implemented?**
+   - A MySQL 8.0 Star Schema with 4 dimension tables (`dim_product`, `dim_customer`, `dim_date`, `dim_country`), 1 transaction-line fact table (`fact_sales`), and 1 operational audit table (`pipeline_audit`).
+2. **WHY was a Star Schema chosen?**
+   - Analytical queries (Power BI visuals and SQL KPIs) slice numeric measures (`quantity`, `line_revenue`, `abs_line_amount`) by descriptive attributes (product, customer, date, country). A Star Schema minimizes join hops (one join from fact to each dimension), avoids repeating product/country strings across half a million fact rows, and enforces clean foreign-key integrity.
+3. **HOW does the deterministic grain work?**
+   - `fact_sales` uses a `BIGINT AUTO_INCREMENT` surrogate `sales_fact_key` plus a `UNIQUE (transaction_line_id)` `CHAR(64)` SHA-256 hash built from the normalized line attributes. Because the UCI dataset has no native line ID—and multiple lines in the same invoice can share `(InvoiceNo, StockCode)`—this deterministic hash prevents duplicate inserts on pipeline reruns without relying on arbitrary row numbers.
+4. **How can you explain it in an interview?**
+   > "I modeled the warehouse as a Star Schema at the transaction-line grain, using `DECIMAL(12,4)`/`DECIMAL(14,4)` for exact monetary math, surrogate integer keys for fast joins, and a `UNIQUE` SHA-256 `transaction_line_id` so rerunning the ETL never creates duplicate business rows."
+
+---
+
+### 5.2 Connection Management & Idempotent Loader (`src/database/connection.py`, `src/database/load.py`, `src/pipeline.py`)
+
+1. **WHAT was implemented?**
+   - `MySQLConfig` reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD` from `.env` (rejecting missing or placeholder credentials).
+   - `load_to_mysql()` initializes the schema if needed, records a `RUNNING` entry in `pipeline_audit`, upserts all 4 dimensions via `ON DUPLICATE KEY UPDATE`, maps surrogate keys in Python, batch-inserts `fact_sales` in 5,000-row chunks using `ON DUPLICATE KEY UPDATE transaction_line_id = transaction_line_id`, and updates `pipeline_audit` to `SUCCESS` (or `FAILED` on rollback).
+   - `src/pipeline.py` orchestrates Extract -> Transform -> Validate -> Load from a single CLI entrypoint (`python -m src.pipeline`).
+2. **WHY was it implemented this way?**
+   - **Idempotency:** Rerunning the pipeline updates dimension attributes safely and leaves existing `fact_sales` lines untouched (`loaded_fact_count = 0`).
+   - **Transactional safety with durable failure audits:** Because the initial `RUNNING` row is committed before the data transaction begins, if `fact_sales` fails mid-load, the data changes roll back cleanly while a separate session still marks `pipeline_audit.status = 'FAILED'` with the error message.
+3. **What Data Engineering concept does it demonstrate?**
+   - **Idempotent batch loading, upsert dimensions, surrogate key resolution, and transactional audit logging.**
+4. **How can you explain it in an interview?**
+   > "My loader upserts dimensions first, resolves surrogate keys in memory, and batch-inserts facts in 5,000-row chunks inside a single transaction with `ON DUPLICATE KEY UPDATE` idempotency. If a load fails, all partial writes roll back while `pipeline_audit` still records the `FAILED` status and error details."
+
+
 
 
