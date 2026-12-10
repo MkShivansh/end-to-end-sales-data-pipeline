@@ -258,6 +258,53 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 4. **How can you explain it in an interview?**
    > "I structured `sql/analytics.sql` around the Star Schema using CTEs to avoid grain traps when calculating Average Order Value, `LAG()` and cumulative `SUM() OVER` for monthly growth trends, `RANK()`/`DENSE_RANK()` for product leaderboards, and subqueries in `HAVING` to isolate high-value customers above average spend."
 
+---
+
+## Phase 7 & 8: Power BI Integration, Final Testing & Interview Preparation
+
+### 7.1 Power BI Views & DAX Alignment (`sql/powerbi_views.sql`, `docs/powerbi_guide.md`)
+
+1. **WHAT was implemented?**
+   - Created and verified two MySQL views (`vw_kpi_summary` and `vw_monthly_sales_trends`) in `sales_dw` plus a complete Power BI Desktop connection, Star Schema relationship, DAX measure, and 5-page layout guide in `docs/powerbi_guide.md`.
+2. **WHY was it implemented this way?**
+   - Power BI Desktop connects directly to `sales_dw`'s 5 Star Schema tables (`fact_sales`, `dim_product`, `dim_customer`, `dim_date`, `dim_country`) in Import mode, while the verified SQL views and reconciliation table ensure every KPI card in Power BI agrees with `sql/analytics.sql` to the cent.
+3. **Current status:**
+   - Because `.pbix` files are binary artifacts authored in the Power BI Desktop Windows GUI (not detected on this machine), `dashboard/sales_dashboard.pbix` is left for interactive creation using `docs/powerbi_guide.md`.
+
+---
+
+### 8.1 End-to-End Testing & Reproducibility (`tests/`)
+
+- Every pipeline stage has automated `unittest` coverage:
+  - `tests/test_extract.py`: schema validation, string code preservation, CSV/XLSX reading, stats.
+  - `tests/test_transform.py`: duplicate separation, cleaning rules, 4-decimal pricing, deterministic SHA-256 IDs.
+  - `tests/test_validate.py`: all 9 quality-gate checks and strict failure behavior.
+  - `tests/test_database.py`: `.env` credential validation, idempotent load tracking, rollback + `FAILED` audit logging.
+  - `tests/test_pipeline_e2e.py`: end-to-end orchestrator flow (`run_pipeline`) and SQL script presence checks.
+
+---
+
+### 8.2 Interview Questions & Answers (Grounded in This Implementation)
+
+1. **What is ETL, and how did you structure yours?**
+   > "ETL stands for Extract, Transform, Load. I separated each stage into its own Python module under `src/` (`extract.py`, `transform.py`, `validate.py`, `load.py`) orchestrated by `pipeline.py`, keeping raw files untouched in `data/raw/` and quarantining bad rows in `data/rejected/`."
+
+2. **Why did you choose a Star Schema over a single flat table in MySQL?**
+   > "Repeating product descriptions, customer flags, calendar attributes, and country names across `534,128` rows wastes storage and makes updates painful. Separating `dim_product` (`3,827` rows), `dim_customer` (`4,372` rows), `dim_date` (`305` rows), and `dim_country` (`38` rows) around `fact_sales` keeps joins fast using integer surrogate keys and simplifies Power BI slicing."
+
+3. **How did you handle missing `CustomerID`s and negative quantities without distorting revenue?**
+   > "Profiling showed `135,080` rows lacked `CustomerID`, representing `14.98%` of net revenue—so I mapped them to `'GUEST'` in `dim_customer` instead of dropping them. For negative quantities, I discovered `1,336` non-`C` rows all had `UnitPrice = 0` and warehouse notes like `damages` or `?`, so I rejected them as inventory write-offs while retaining `9,251` `C`-prefixed rows as `CANCELLATION`s."
+
+4. **How do you guarantee idempotency if the pipeline is rerun?**
+   > "The UCI dataset has no unique line ID, and `10,615` lines share `(InvoiceNo, StockCode)` with different quantities. After removing exact duplicates, I compute a deterministic SHA-256 `transaction_line_id` from all line attributes and enforce `UNIQUE (transaction_line_id)` in `fact_sales` with `ON DUPLICATE KEY UPDATE transaction_line_id = transaction_line_id`. On my second live run against MySQL, `0` new rows were inserted and total rows stayed `534,128`."
+
+5. **How do you handle a failed database load?**
+   > "Before starting the warehouse transaction, `load_to_mysql()` commits a `RUNNING` row in `pipeline_audit`. If loading dimensions or `fact_sales` fails, `conn.rollback()` reverts all partial writes cleanly, and a separate connection updates `pipeline_audit` to `FAILED` with the error message so the failure isn't lost in the rollback."
+
+6. **What is the difference between `WHERE` and `HAVING`, and why did you use CTEs & Window Functions in SQL?**
+   > "`WHERE` filters individual rows before grouping (e.g., `WHERE p.item_category = 'MERCHANDISE'`), while `HAVING` filters aggregated groups afterward (e.g., countries with `SUM(line_revenue) > 1000`). I used CTEs to aggregate line items to invoice grain before computing Average Order Value (`532.64`), and window functions like `LAG()` and `SUM() OVER` to compute month-over-month growth and cumulative revenue without collapsing monthly rows."
+
+
 
 
 
