@@ -90,7 +90,7 @@ Copy-Item .env.example .env
 ## Development Status
 
 - [x] Phase 1: Environment and Project Setup
-- [ ] Phase 2: Dataset Exploration and Ingestion
+- [x] Phase 2: Dataset Exploration and Ingestion
 - [ ] Phase 3: Data Cleaning and Transformation
 - [ ] Phase 4: Data Validation
 - [ ] Phase 5: MySQL Database Integration

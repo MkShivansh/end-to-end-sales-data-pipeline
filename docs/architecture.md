@@ -50,7 +50,10 @@ The analytical layer in MySQL 8.0 will follow a **Star Schema** centered on tran
 - **`dim_country`**: Geographic dimension (`Country`).
 - **`pipeline_audit`**: Operational metadata for each ETL run (run ID, timestamps, extracted/accepted/rejected counts, status, error details).
 
-> **Note:** Exact column types, nullability constraints, indexes, and the deterministic line-key strategy will be finalized after inspecting the actual UCI dataset in Phase 2.
+> **Note (Updated in Phase 2 after dataset inspection):**
+> - **Deterministic Transaction-Line Key:** Source inspection showed `5,268` exact duplicate rows across all 8 columns, and `10,615` post-dedup rows sharing `(InvoiceNo, StockCode)` with different quantities/prices or descriptions. After rejecting exact duplicates, every remaining row is uniquely identified by hashing all 8 normalized source attributes (`InvoiceNo`, `StockCode`, `Description`, `Quantity`, `InvoiceDate`, `UnitPrice`, `CustomerID`, `Country`) using SHA-256—guaranteed deterministic and independent of row order.
+> - **Guest Customers:** `135,080` rows lack `CustomerID` (mostly valid POS/guest sales), so `dim_customer` will include a sentinel `'UNKNOWN'` / `'GUEST'` member rather than dropping ~25% of valid sales revenue.
+> - **Cancellations vs. Inventory Write-offs:** Only `C`-prefixed invoices (`9,288` rows) represent customer cancellations/returns; `1,336` non-`C` rows with `Quantity <= 0` and `UnitPrice == 0` are warehouse write-offs/adjustments and will be routed to `data/rejected/`.
 
 ---
 
@@ -65,3 +68,4 @@ The analytical layer in MySQL 8.0 will follow a **Star Schema** centered on tran
 ## 6. Architecture Change Log
 
 - **Phase 1:** Initialized baseline ETL architecture, repository configuration, security boundaries (`.gitignore`, `.env.example`), and documentation structure.
+- **Phase 2:** Added `src/config.py` and `src/ingestion/extract.py` to ingest `data/raw/Online Retail.xlsx` (`541,909` rows, `8` columns) non-destructively with schema verification and `logs/extraction_stats.json` auditing; finalized grain & anomaly rules from raw profiling.

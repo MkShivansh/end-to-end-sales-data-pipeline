@@ -78,3 +78,69 @@ This document explains every part of the **End-to-End Sales Data Engineering Pip
    - **Engineering maintainability and data lineage documentation** — making pipeline assumptions and data movement transparent.
 5. **How can you explain it in an interview?**
    > "I maintained living architecture and engineering docs alongside the code, documenting every cleaning rule, schema choice, and trade-off as each phase was built."
+
+---
+
+## Phase 2: Dataset Exploration and Ingestion
+
+### 2.1 Why `openpyxl` Was Added (`requirements.txt`)
+
+1. **WHAT was implemented?**
+   - Added `openpyxl==3.1.5` to `requirements.txt` and installed it inside `.venv`.
+2. **WHY was it necessary?**
+   - The official UCI Online Retail archive (`online_retail.zip`) distributes the raw dataset as an Excel workbook (`Online Retail.xlsx`), not a CSV file. Pandas requires an Excel reader engine (`openpyxl`) to parse `.xlsx` files.
+3. **HOW does it work?**
+   - `src/ingestion/extract.py` passes `engine="openpyxl"` to `pd.read_excel(...)` for `.xlsx` files, while still supporting `.csv` files for flexibility and lightweight test fixtures.
+4. **How can you explain it in an interview?**
+   > "Because the official UCI dataset ships as `.xlsx`, I added `openpyxl` as the Pandas Excel engine and kept `Online Retail.xlsx` untouched in `data/raw/` to preserve raw data immutability."
+
+---
+
+### 2.2 Key Findings from Exploring the Raw Dataset (`541,909` rows, `8` columns)
+
+Before writing cleaning logic, we profiled the real dataset and discovered several critical data quality patterns:
+
+- **Schema & Size:** `541,909` rows across `InvoiceNo`, `StockCode`, `Description`, `Quantity`, `InvoiceDate` (`2010-12-01` to `2011-12-09`), `UnitPrice`, `CustomerID`, and `Country` (`38` distinct values, including `Unspecified`).
+- **Missing Values:**
+  - `CustomerID` is missing in `135,080` rows (~24.9%), and non-null IDs appear as floats (`17850.0`) because Pandas/Excel represents integer columns containing `NaN` as `float64`.
+  - `Description` is missing in `1,454` rows—all `1,454` belong to zero-price or non-cancellation negative-quantity rows; valid positive-price sales (`530,104` rows) and `C`-prefixed cancellations (`9,288` rows) have `0` missing descriptions.
+- **Exact Duplicates:** `5,268` extra exact duplicate rows exist across all 8 columns (`10,147` rows total involved). However, `10,615` post-deduplication rows legitimately share `(InvoiceNo, StockCode)` with different quantities (e.g., two separate scans on the same invoice).
+- **Why Negative Quantities Are NOT All Returns (`10,624` rows):**
+  - `9,288` rows have `InvoiceNo` starting with `C` and `Quantity < 0` with `UnitPrice > 0` — these are **cancelled orders / customer returns**.
+  - `1,336` rows have `Quantity <= 0` *without* a `C` prefix, and **all 1,336 have `UnitPrice == 0.0`**, missing `CustomerID`, and warehouse notes like `?`, `damages`, `faulty`, `mouldy, thrown away.`, `check`, or `Given away` — these are **inventory write-offs / operational adjustments**, not customer returns!
+- **Accounting Adjustments (`3` rows):** Invoices `A563185`, `A563186`, and `A563187` use `StockCode = "B"` (`"Adjust bad debt"`) with `UnitPrice = ±11062.06`.
+- **Zero-Price Positive-Quantity Rows (`1,179` rows):** Rows with `Quantity > 0` and `UnitPrice == 0.0` (mostly missing `CustomerID` and/or `Description`), representing zero-revenue manual entries/samples rather than billed sales.
+- **Product Description Drift:** `113,452` rows have leading/trailing whitespace in `Description`, and `647` `StockCode`s map to more than one stripped description (e.g., `"BUNTING , SPOTTY"` vs `"SPOTTY BUNTING"`).
+
+---
+
+### 2.3 Central Configuration & Logging (`src/config.py`)
+
+1. **WHAT was implemented?**
+   - Centralized path constants (`PROJECT_ROOT`, `RAW_DATA_DIR`, `PROCESSED_DATA_DIR`, `REJECTED_DATA_DIR`, `LOGS_DIR`), a built-in `.env` file parser (`load_env_file`), and a dual console+file logger (`setup_logging`).
+2. **WHY was it necessary?**
+   - Hardcoding relative paths like `"data/raw/..."` breaks when a script or test is launched from a different directory. Using `Path(__file__).resolve().parent.parent` ensures paths always resolve reliably from the repository root.
+3. **HOW does it interact with other components?**
+   - Every module (`extract.py`, and upcoming `transform.py`, `validate.py`, `load.py`, `pipeline.py`) imports paths and `setup_logging()` from `src/config.py`.
+4. **What happens when something goes wrong?**
+   - `ensure_runtime_directories()` automatically creates `data/` subdirectories and `logs/` if missing so file logging never crashes on a fresh clone.
+
+---
+
+### 2.4 Raw Data Extraction (`src/ingestion/extract.py`)
+
+1. **WHAT was implemented?**
+   - `extract_raw_data()` reads `.xlsx` or `.csv` files, forces `InvoiceNo`, `StockCode`, and `Country` to `string` dtype, checks that all 8 expected columns exist, computes `ExtractionStats` (row count, null counts, exact duplicate count, date range, duration), and optionally saves `logs/extraction_stats.json`.
+2. **WHY was it necessary?**
+   - If Pandas guesses types automatically, numeric-looking `StockCode`s with leading zeros or mixed alphanumeric formats can be corrupted into numbers, and missing columns would cause confusing `KeyError` crashes later during transformation instead of failing fast at ingestion.
+3. **HOW does it work?**
+   - `_read_source_file()` dispatches based on file extension (`.xlsx` via `openpyxl`, `.csv` via `pd.read_csv`).
+   - `_validate_raw_schema()` verifies `EXPECTED_RAW_COLUMNS` are all present.
+   - `_compute_stats()` records row/null/duplicate/date metrics without altering the DataFrame or touching the file on disk.
+4. **What happens when something goes wrong?**
+   - Missing input files raise `FileNotFoundError`; missing columns or unsupported extensions raise `ValueError` and log the error immediately.
+5. **What Data Engineering concept does it demonstrate?**
+   - **Schema-on-read validation & non-destructive ingestion** — verifying source contract integrity and capturing lineage metrics at the entry boundary without mutating source data.
+6. **How can you explain it in an interview?**
+   > "My ingestion module reads the raw Excel/CSV dataset with explicit string types on identifiers so codes aren't corrupted, validates required columns upfront to fail fast, and records row, null, duplicate, and date-range metrics into `extraction_stats.json` for auditability."
+
