@@ -1,0 +1,34 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables and secrets (keep template .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Python bytecode and test/coverage caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime logs
+logs/
+*.log
+
+# Large raw datasets and generated ETL outputs
+data/raw/*
+data/processed/*
+data/rejected/*
+
+# IDE and OS generated files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
