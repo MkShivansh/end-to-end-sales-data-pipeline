@@ -237,6 +237,28 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 - **Run 2 (`run_id=58a8d281-d5da-46e3-ad9e-51f5eb5e9409`):** Re-executed `python -m src.pipeline` on the exact same dataset—`0` new rows inserted, `fact_sales` remained at `534,128` rows with `0` duplicates and `0` orphaned foreign keys.
 - **Financial Reconciliation (`sql/validation_queries.sql`):** `gross_sales_revenue = 10,631,048.74`, `cancellation_impact = -893,979.73`, `net_revenue = 9,737,069.01`—matching the Python transformation summary to the cent.
 
+---
+
+## Phase 6: SQL Analytics
+
+### 6.1 Business Analytics Suite (`sql/analytics.sql`)
+
+1. **WHAT was implemented?**
+   - Ten analytical queries executed directly against `sales_dw` covering KPIs (revenue, orders, units, AOV), merchandise vs. service/fee breakdown, monthly trends with MoM growth and running totals, country market share, top-selling & top-revenue products, registered vs. guest customer split, above-average customer spenders, and monthly/product cancellation analysis.
+2. **WHY are CTEs, Subqueries, and Window Functions used?**
+   - **CTEs (`WITH invoice_totals AS ...`):** Invoice-level metrics like **Average Order Value (AOV = 532.64)** cannot be averaged directly from `fact_sales` rows, because an order has many line items. A CTE first aggregates `fact_sales` to one row per invoice, then computes `AVG(invoice_revenue)`.
+   - **Window Functions (`LAG`, `SUM() OVER`, `RANK`, `DENSE_RANK`):** Unlike `GROUP BY` which collapses rows, window functions calculate across related rows *without* collapsing them—letting us display each month's net revenue alongside the previous month (`LAG`), Month-over-Month `%` growth, and cumulative revenue (`SUM() OVER (ORDER BY year_num, month_num)`), as well as each country's `%` of total revenue (`SUM() OVER ()`).
+   - **Subqueries in `HAVING`:** Query 8 compares each registered customer's spend against the dynamic average registered-customer spend computed by a nested subquery.
+3. **Key Observed Results from `sales_dw`:**
+   - **Executive KPIs:** `19,959` sale orders, `3,836` cancellation orders, `5,572,419` gross units, `275,560` cancelled units, `5,296,859` net units, `10,631,048.74` gross sales, `-893,979.73` cancellations, `9,737,069.01` net revenue, `532.64` AOV.
+   - **Top Country:** `United Kingdom` (`8,178,190.24`, `84.00%` share), followed by `Netherlands` (`2.92%`), `EIRE` (`2.70%`), `Germany` (`2.28%`), and `France` (`2.03%`).
+   - **Top Products:** Most units sold: `22197 POPCORN HOLDER` (`56,427` net units); highest revenue: `22423 REGENCY CAKESTAND 3 TIER` (`164,459.49`).
+   - **Customer Segments:** `4,371` registered customers generated `85.02%` (`8,278,519.42`) of net revenue; `Guest Checkout` generated `14.98%` (`1,458,549.59`).
+   - **Peak & Returns:** Highest net revenue month was November 2011 (`1,456,145.80`); December 2011 (`Dec 1–9` partial month) saw a `32.16%` cancellation rate driven largely by `23166 MEDIUM CERAMIC TOP STORAGE JAR` (`77,479.64` cancelled).
+4. **How can you explain it in an interview?**
+   > "I structured `sql/analytics.sql` around the Star Schema using CTEs to avoid grain traps when calculating Average Order Value, `LAG()` and cumulative `SUM() OVER` for monthly growth trends, `RANK()`/`DENSE_RANK()` for product leaderboards, and subqueries in `HAVING` to isolate high-value customers above average spend."
+
+
 
 
 
