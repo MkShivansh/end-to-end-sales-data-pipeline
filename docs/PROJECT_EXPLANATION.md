@@ -270,7 +270,7 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 2. **WHY was it implemented this way?**
    - Power BI Desktop connects directly to `sales_dw`'s 5 Star Schema tables (`fact_sales`, `dim_product`, `dim_customer`, `dim_date`, `dim_country`) in Import mode, while the verified SQL views and reconciliation table ensure every KPI card in Power BI agrees with `sql/analytics.sql` to the cent.
 3. **Current status:**
-   - Power BI Desktop (`2.160.1233.0`) and MySQL Connector NET (`26.10`) are installed and `dashboard/sales_dw.pbids` + `dashboard/dax_measures.dax` are prepared; `dashboard/sales_dashboard.pbix` itself is finalized interactively in Power BI Desktop GUI.
+   - **Completed and verified:** `dashboard/sales_dashboard.pbix` is built in Power BI Desktop (`2.160.1233.0`) using all 5 MySQL `sales_dw` tables (`dim_date` marked as Date Table with `374` continuous daily rows), all 8 DAX measures, synced dropdown slicers across all 5 report pages (`Sales Overview`, `Product Performance`, `Customer Analysis`, `Geographic Sales Analysis`, `Sales Trends and Returns`), chronological monthly sorting, and exact KPI reconciliation against MySQL (`9,737,069.01` net revenue, `19,959` sale orders, `532.64` AOV).
 
 ---
 

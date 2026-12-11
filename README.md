@@ -126,7 +126,7 @@ Optional dry-run without writing to MySQL:
 
 ### 8. Power BI Desktop Integration
 
-Follow [docs/powerbi_guide.md](docs/powerbi_guide.md) to connect Power BI Desktop to `sales_dw`, apply the DAX measures, build the 5 dashboard pages, and save `dashboard/sales_dashboard.pbix`.
+Open [dashboard/sales_dashboard.pbix](dashboard/sales_dashboard.pbix) in **Power BI Desktop** (connected via Import mode to MySQL `sales_dw` using [dashboard/sales_dw.pbids](dashboard/sales_dw.pbids) and [dashboard/dax_measures.dax](dashboard/dax_measures.dax)). The 5 report pages (`Sales Overview`, `Product Performance`, `Customer Analysis`, `Geographic Sales Analysis`, `Sales Trends and Returns`) are reconciled to the MySQL benchmarks above. See [docs/powerbi_guide.md](docs/powerbi_guide.md) for the full schema, DAX, and visual specification.
 
 ---
 
@@ -138,5 +138,5 @@ Follow [docs/powerbi_guide.md](docs/powerbi_guide.md) to connect Power BI Deskto
 - [x] Phase 4: Data Validation
 - [x] Phase 5: MySQL Database Integration
 - [x] Phase 6: SQL Analytics
-- [x] Phase 7: Power BI Views, DAX & Build Guide *(interactive `.pbix` creation ready for user in Power BI Desktop GUI)*
+- [x] Phase 7: Power BI Dashboard (`dashboard/sales_dashboard.pbix` completed & reconciled)
 - [x] Phase 8: Final Testing and Documentation
