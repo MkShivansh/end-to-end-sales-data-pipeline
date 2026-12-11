@@ -1,0 +1,37 @@
+-- Copy-paste these DAX measures into Power BI Desktop (Model / Data view -> New measure)
+
+Gross Sales Revenue =
+CALCULATE(
+    SUM(fact_sales[line_revenue]),
+    fact_sales[transaction_type] = "SALE"
+)
+
+Cancellation Impact =
+CALCULATE(
+    SUM(fact_sales[line_revenue]),
+    fact_sales[transaction_type] = "CANCELLATION"
+)
+
+Net Revenue =
+SUM(fact_sales[line_revenue])
+
+Total Sale Orders =
+CALCULATE(
+    DISTINCTCOUNT(fact_sales[invoice_no]),
+    fact_sales[transaction_type] = "SALE"
+)
+
+Total Cancellation Orders =
+CALCULATE(
+    DISTINCTCOUNT(fact_sales[invoice_no]),
+    fact_sales[transaction_type] = "CANCELLATION"
+)
+
+Net Units Sold =
+SUM(fact_sales[quantity])
+
+Average Order Value =
+DIVIDE([Gross Sales Revenue], [Total Sale Orders], 0)
+
+Cancellation Rate % =
+DIVIDE(ABS([Cancellation Impact]), [Gross Sales Revenue], 0)

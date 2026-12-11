@@ -17,6 +17,9 @@ This guide explains how to connect **Power BI Desktop** to the MySQL `sales_dw` 
 
 ## 2. Connect Power BI Desktop to MySQL
 
+**Quick Open (Recommended):** Open `dashboard/sales_dw.pbids` directly in Power BI Desktop (`PBIDesktopStore.exe dashboard\sales_dw.pbids`). It pre-configures `localhost:3306` / `sales_dw` in `Import` mode and prompts only for your MySQL `Database` username and password.
+
+**Manual Steps:**
 1. Open **Power BI Desktop** -> **Get data** -> **More...** -> **Database** -> **MySQL database**.
 2. Enter:
    - **Server:** `localhost` (or `localhost:3306`)
