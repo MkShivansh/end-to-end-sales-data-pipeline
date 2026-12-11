@@ -12,7 +12,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from src.database.connection import MySQLConfig
-from src.database.load import load_to_mysql
+from src.database.load import _upsert_dimensions, load_to_mysql
 from src.transformation.transform import transform_sales_data
 
 
@@ -224,6 +224,58 @@ class TestMySQLConfigAndLoader(unittest.TestCase):
         ]
         self.assertEqual(len(audit_updates), 1)
         self.assertEqual(audit_updates[0][2], "FAILED")
+
+    def test_upsert_dimensions_fills_missing_calendar_dates(self) -> None:
+        raw = pd.DataFrame(
+            [
+                {
+                    "InvoiceNo": "536365",
+                    "StockCode": "85123A",
+                    "Description": "WHITE HEART HOLDER",
+                    "Quantity": 2,
+                    "InvoiceDate": "2010-12-01 08:26:00",
+                    "UnitPrice": 2.55,
+                    "CustomerID": 17850.0,
+                    "Country": "United Kingdom",
+                },
+                {
+                    "InvoiceNo": "536999",
+                    "StockCode": "85123A",
+                    "Description": "WHITE HEART HOLDER",
+                    "Quantity": 1,
+                    "InvoiceDate": "2010-12-05 10:00:00",
+                    "UnitPrice": 2.55,
+                    "CustomerID": 17850.0,
+                    "Country": "United Kingdom",
+                },
+            ]
+        )
+        accepted, _, _ = transform_sales_data(raw, save_outputs=False)
+        fake_cursor = _FakeCursor()
+
+        _upsert_dimensions(fake_cursor, accepted, chunk_size=500)
+
+        date_batches = [
+            params
+            for sql, params in fake_cursor.executed
+            if "INSERT INTO dim_date" in sql
+        ]
+        self.assertEqual(len(date_batches), 1)
+        inserted_dates = date_batches[0]
+        self.assertEqual(len(inserted_dates), 5)
+        self.assertEqual(
+            [row[0] for row in inserted_dates],
+            [20101201, 20101202, 20101203, 20101204, 20101205],
+        )
+        # 2010-12-04 (Saturday) and 2010-12-05 (Sunday) must have is_weekend=1
+        self.assertEqual([row[7] for row in inserted_dates], [
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        ])
+        self.assertEqual([row[8] for row in inserted_dates], [0, 0, 0, 1, 1])
 
 
 if __name__ == "__main__":

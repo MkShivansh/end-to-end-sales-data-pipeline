@@ -67,7 +67,7 @@ For beginner-friendly module explanations and interview Q&A, see [docs/PROJECT_E
 | **Cancellation Impact** | `-893,979.73` |
 | **Net Revenue** | `9,737,069.01` |
 | **Total Sale Orders / AOV** | `19,959` orders / `532.64` AOV |
-| **Star Schema Counts** | `fact_sales`: `534,128` · `dim_product`: `3,827` · `dim_customer`: `4,372` · `dim_date`: `305` · `dim_country`: `38` |
+| **Star Schema Counts** | `fact_sales`: `534,128` · `dim_product`: `3,827` · `dim_customer`: `4,372` · `dim_date`: `374` *(continuous calendar)* · `dim_country`: `38` |
 | **Idempotency Rerun Test** | `0` new rows inserted on second execution (`fact_sales` stayed `534,128`) |
 
 ---

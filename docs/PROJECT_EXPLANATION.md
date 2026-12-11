@@ -236,6 +236,7 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 - **Run 1 (`run_id=a0da0d1f-4936-46dc-bd16-d0d5d208b11e`):** Loaded `534,128` new rows into `fact_sales`, `3,827` rows in `dim_product`, `4,372` in `dim_customer`, `305` in `dim_date`, and `38` in `dim_country`.
 - **Run 2 (`run_id=58a8d281-d5da-46e3-ad9e-51f5eb5e9409`):** Re-executed `python -m src.pipeline` on the exact same dataset—`0` new rows inserted, `fact_sales` remained at `534,128` rows with `0` duplicates and `0` orphaned foreign keys.
 - **Financial Reconciliation (`sql/validation_queries.sql`):** `gross_sales_revenue = 10,631,048.74`, `cancellation_impact = -893,979.73`, `net_revenue = 9,737,069.01`—matching the Python transformation summary to the cent.
+- **Run 3 (`run_id=3a1e385b-b36d-4ad4-94f7-ea3cad083e46` — Continuous Calendar Fix):** Updated `_upsert_dimensions()` in `src/database/load.py` to generate a continuous daily calendar (`pd.date_range(min_date, max_date, freq="D")`), expanding `dim_date` from `305` trading days to `374` gap-free calendar days (`2010-12-01` to `2011-12-09`) so Power BI accepts `dim_date[full_date]` as a Date Table. Re-running the pipeline inserted `0` new rows into `fact_sales`, and all SQL analytics remained identical.
 
 ---
 
@@ -269,7 +270,7 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
 2. **WHY was it implemented this way?**
    - Power BI Desktop connects directly to `sales_dw`'s 5 Star Schema tables (`fact_sales`, `dim_product`, `dim_customer`, `dim_date`, `dim_country`) in Import mode, while the verified SQL views and reconciliation table ensure every KPI card in Power BI agrees with `sql/analytics.sql` to the cent.
 3. **Current status:**
-   - Because `.pbix` files are binary artifacts authored in the Power BI Desktop Windows GUI (not detected on this machine), `dashboard/sales_dashboard.pbix` is left for interactive creation using `docs/powerbi_guide.md`.
+   - Power BI Desktop (`2.160.1233.0`) and MySQL Connector NET (`26.10`) are installed and `dashboard/sales_dw.pbids` + `dashboard/dax_measures.dax` are prepared; `dashboard/sales_dashboard.pbix` itself is finalized interactively in Power BI Desktop GUI.
 
 ---
 
@@ -290,7 +291,7 @@ Before writing cleaning logic, we profiled the real dataset and discovered sever
    > "ETL stands for Extract, Transform, Load. I separated each stage into its own Python module under `src/` (`extract.py`, `transform.py`, `validate.py`, `load.py`) orchestrated by `pipeline.py`, keeping raw files untouched in `data/raw/` and quarantining bad rows in `data/rejected/`."
 
 2. **Why did you choose a Star Schema over a single flat table in MySQL?**
-   > "Repeating product descriptions, customer flags, calendar attributes, and country names across `534,128` rows wastes storage and makes updates painful. Separating `dim_product` (`3,827` rows), `dim_customer` (`4,372` rows), `dim_date` (`305` rows), and `dim_country` (`38` rows) around `fact_sales` keeps joins fast using integer surrogate keys and simplifies Power BI slicing."
+   > "Repeating product descriptions, customer flags, calendar attributes, and country names across `534,128` rows wastes storage and makes updates painful. Separating `dim_product` (`3,827` rows), `dim_customer` (`4,372` rows), `dim_date` (`374` continuous calendar rows), and `dim_country` (`38` rows) around `fact_sales` keeps joins fast using integer surrogate keys and simplifies Power BI slicing."
 
 3. **How did you handle missing `CustomerID`s and negative quantities without distorting revenue?**
    > "Profiling showed `135,080` rows lacked `CustomerID`, representing `14.98%` of net revenue—so I mapped them to `'GUEST'` in `dim_customer` instead of dropping them. For negative quantities, I discovered `1,336` non-`C` rows all had `UnitPrice = 0` and warehouse notes like `damages` or `?`, so I rejected them as inventory write-offs while retaining `9,251` `C`-prefixed rows as `CANCELLATION`s."

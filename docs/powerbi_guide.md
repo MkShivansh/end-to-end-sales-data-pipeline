@@ -44,7 +44,7 @@ Ensure single-direction **1-to-Many (`1 -> *`)** relationships from dimensions t
 - `dim_date[date_key]` -> `fact_sales[date_key]`
 - `dim_country[country_key]` -> `fact_sales[country_key]`
 
-Mark `dim_date` as a **Date Table** using `dim_date[full_date]`.
+Mark `dim_date` as a **Date Table** using `dim_date[full_date]` (`dim_date` contains `374` contiguous daily rows from `2010-12-01` through `2011-12-09` with zero date gaps, including non-trading Saturdays and holidays). Do not relate `dim_date[full_date]` directly to `fact_sales[invoice_timestamp]`—use the integer `date_key` (`1 -> *`, single-direction filter from `dim_date` to `fact_sales`).
 
 ---
 

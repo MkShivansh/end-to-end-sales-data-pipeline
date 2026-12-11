@@ -81,35 +81,30 @@ def _upsert_dimensions(cursor: Any, df: pd.DataFrame, chunk_size: int) -> None:
         cursor.executemany(customer_sql, batch)
 
     # 3. dim_date
-    dates_df = df[
-        [
-            "date_key",
-            "invoice_date_only",
-            "invoice_year",
-            "invoice_quarter",
-            "invoice_month",
-            "invoice_day",
-            "invoice_day_of_week",
-        ]
-    ].drop_duplicates(subset=["date_key"]).copy()
-    parsed_dates = pd.to_datetime(dates_df["invoice_date_only"])
-    dates_df["month_name"] = parsed_dates.dt.month_name()
-    dates_df["is_weekend"] = parsed_dates.dt.day_of_week.isin([5, 6]).astype(int)
-
-    date_rows = [
-        (
-            int(row.date_key),
-            str(row.invoice_date_only),
-            int(row.invoice_year),
-            int(row.invoice_quarter),
-            int(row.invoice_month),
-            str(row.month_name),
-            int(row.invoice_day),
-            str(row.invoice_day_of_week),
-            int(row.is_weekend),
+    # Generate a continuous daily calendar from the earliest to latest transaction
+    # date so Power BI's "Mark as date table" check succeeds without date gaps on
+    # non-trading days (Saturdays/holidays) while preserving existing SQL metrics.
+    if not df.empty:
+        tx_dates = pd.to_datetime(df["invoice_date_only"])
+        calendar_series = pd.Series(
+            pd.date_range(start=tx_dates.min(), end=tx_dates.max(), freq="D")
         )
-        for row in dates_df.itertuples(index=False)
-    ]
+        date_rows = [
+            (
+                int(dt.strftime("%Y%m%d")),
+                dt.strftime("%Y-%m-%d"),
+                int(dt.year),
+                int(dt.quarter),
+                int(dt.month),
+                str(dt.month_name()),
+                int(dt.day),
+                str(dt.day_name()),
+                int(dt.day_of_week in (5, 6)),
+            )
+            for dt in calendar_series
+        ]
+    else:
+        date_rows = []
     date_sql = """
         INSERT INTO dim_date (
             date_key, full_date, year_num, quarter_num, month_num,
