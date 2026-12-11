@@ -130,6 +130,25 @@ Open [dashboard/sales_dashboard.pbix](dashboard/sales_dashboard.pbix) in **Power
 
 ---
 
+## Power BI Dashboard Screenshots
+
+### 1. Sales Overview
+![Sales Overview](docs/screenshots/Sales%20Overview.png)
+
+### 2. Product Performance
+![Product Performance](docs/screenshots/Product%20Performance.png)
+
+### 3. Customer Analysis
+![Customer Analysis](docs/screenshots/Customer%20Analysis.png)
+
+### 4. Geographic Sales Analysis
+![Geographic Sales Analysis](docs/screenshots/Geographic%20Sales%20Analysis.png)
+
+### 5. Sales Trends and Returns
+![Sales Trends and Returns](docs/screenshots/Sales%20Trends%20and%20Returns.png)
+
+---
+
 ## Development Status
 
 - [x] Phase 1: Environment and Project Setup
